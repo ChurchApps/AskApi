@@ -11,6 +11,15 @@ interface AskQuestionResult {
   endTime: number;
 }
 
+// Models, by OpenRouter id. Haiku for the quick structured calls (search filters, routing, doc
+// chat, page JSON), Sonnet where quality matters more than speed (sections, image alt text).
+// Without an OpenRouter key every call falls back to OpenAI's gpt-4o-mini.
+export const FAST_MODEL = "anthropic/claude-haiku-5.5";
+export const QUALITY_MODEL = "anthropic/claude-sonnet-5.5";
+const OPENAI_FALLBACK_MODEL = "gpt-4o-mini";
+
+type Effort = "low" | "medium" | "high";
+
 export class OpenAiHelper {
   private static openai: OpenAI | null = null;
   private static openrouter: OpenAI | null = null;
@@ -45,22 +54,34 @@ export class OpenAiHelper {
     return this.openai;
   }
 
+  // One chat completion. On OpenRouter the Claude models think before answering, so effort keeps
+  // that short and max_tokens leaves room for it; they also reject temperature, which is only
+  // sent to the OpenAI fallback.
+  private static async complete(
+    messages: OpenAI.Chat.ChatCompletionMessageParam[],
+    opts: { model?: string; maxTokens: number; temperature: number; effort?: Effort }
+  ): Promise<string> {
+    const useOpenRouter = !!this.openrouter;
+    const client = this.openrouter || this.getOpenAi();
+    const model = useOpenRouter ? opts.model || FAST_MODEL : OPENAI_FALLBACK_MODEL;
+    const payload: OpenAI.Chat.ChatCompletionCreateParamsNonStreaming & { reasoning?: { effort: Effort } } = useOpenRouter
+      ? { model, messages, max_tokens: opts.maxTokens, reasoning: { effort: opts.effort || "low" } }
+      : { model, messages, max_tokens: opts.maxTokens, temperature: opts.temperature };
+    const response = await client.chat.completions.create(payload);
+    return response.choices[0]?.message?.content || "";
+  }
+
   public static async execute(systemRole: string, prompt: string): Promise<AskQuestionResult> {
-    const openAiPayload: OpenAI.Chat.ChatCompletionCreateParams = {
-      model: "gpt-4o-mini",
-      messages: [
+    const content = await this.complete(
+      [
         { role: "system", content: systemRole },
         { role: "user", content: prompt }
       ],
-      temperature: 0,
-      max_tokens: 500
-    };
-
-    const response = await this.getOpenAi().chat.completions.create(openAiPayload);
-    console.log("RESPONSE IS:", response.choices[0]?.message?.content);
+      { maxTokens: 4000, temperature: 0 }
+    );
+    console.log("RESPONSE IS:", content);
 
     try {
-      const content = response.choices[0]?.message?.content || "";
       const jsonStart = content.indexOf("[");
       const jsonEnd = content.lastIndexOf("]") + 1;
       const jsonStr = content.slice(jsonStart, jsonEnd);
@@ -71,20 +92,15 @@ export class OpenAiHelper {
   }
 
   public static async executeText(systemRole: string, prompt: string) {
-    const openAiPayload: OpenAI.Chat.ChatCompletionCreateParams = {
-      model: "gpt-4o-mini",
-      messages: [
+    const content = await this.complete(
+      [
         { role: "system", content: systemRole },
         { role: "user", content: prompt }
       ],
-      temperature: 0,
-      max_tokens: 500
-    };
-
-    const response = await this.getOpenAi().chat.completions.create(openAiPayload);
-    console.log("RESPONSE IS:", response.choices[0]?.message?.content);
-
-    return response.choices[0]?.message?.content || "";
+      { maxTokens: 4000, temperature: 0 }
+    );
+    console.log("RESPONSE IS:", content);
+    return content;
   }
 
   public static async executeDocChat(
@@ -101,30 +117,18 @@ export class OpenAiHelper {
 
     messages.push({ role: "user", content: userQuestion });
 
-    const payload: OpenAI.Chat.ChatCompletionCreateParams = {
-      model: "gpt-4o-mini",
-      messages,
-      temperature: 0.2,
-      max_tokens: 1000
-    };
-
-    const response = await this.getOpenAi().chat.completions.create(payload);
-    return response.choices[0]?.message?.content || "";
+    return this.complete(messages, { maxTokens: 4000, temperature: 0.2 });
   }
 
   public static async classifyTopics(indexPrompt: string, question: string): Promise<string[]> {
-    const payload: OpenAI.Chat.ChatCompletionCreateParams = {
-      model: "gpt-4o-mini",
-      messages: [
-        { role: "system", content: indexPrompt },
-        { role: "user", content: question }
-      ],
-      temperature: 0,
-      max_tokens: 100
-    };
-
-    const response = await this.getOpenAi().chat.completions.create(payload);
-    const content = response.choices[0]?.message?.content || "[]";
+    const content =
+      (await this.complete(
+        [
+          { role: "system", content: indexPrompt },
+          { role: "user", content: question }
+        ],
+        { maxTokens: 2000, temperature: 0 }
+      )) || "[]";
     try {
       const jsonStart = content.indexOf("[");
       const jsonEnd = content.lastIndexOf("]") + 1;
@@ -135,29 +139,20 @@ export class OpenAiHelper {
   }
 
   public static async executeWebsiteGeneration(systemRole: string, prompt: string, modelOverride?: string) {
-    // Website generation uses OpenRouter with Claude models
-    const client = this.openrouter || this.getOpenAi();
-    // Default: claude-3.5-haiku is fast enough for API Gateway's 29s timeout
-    // For section generation, can use claude-3.5-sonnet for better quality
-    const defaultModel = this.openrouter ? "anthropic/claude-3.5-haiku" : "gpt-4o-mini";
-    const model = modelOverride || defaultModel;
-
-    console.log(`Using provider: ${this.openrouter ? "openrouter" : "openai"}, model: ${model}`);
-
-    const payload: OpenAI.Chat.ChatCompletionCreateParams = {
-      model: model,
-      messages: [
-        { role: "system", content: systemRole },
-        { role: "user", content: prompt || "Generate the page JSON now." }
-      ],
-      temperature: 0.3,
-      max_tokens: 8000
-    };
+    // Haiku by default: fast enough for API Gateway's 29s timeout. Sections pass QUALITY_MODEL.
+    const model = modelOverride || FAST_MODEL;
+    console.log(`Using provider: ${this.openrouter ? "openrouter" : "openai"}, model: ${this.openrouter ? model : OPENAI_FALLBACK_MODEL}`);
 
     try {
-      const response = await client.chat.completions.create(payload);
-      console.log("Website Generation Response:", response.choices[0]?.message?.content);
-      return response.choices[0]?.message?.content || "";
+      const content = await this.complete(
+        [
+          { role: "system", content: systemRole },
+          { role: "user", content: prompt || "Generate the page JSON now." }
+        ],
+        { model, maxTokens: 8000, temperature: 0.3 }
+      );
+      console.log("Website Generation Response:", content);
+      return content;
     } catch (error: any) {
       console.error("OpenRouter/OpenAI Error Details:", { message: error.message, status: error.status, code: error.code, type: error.type, error: error.error });
       throw error;
@@ -165,27 +160,19 @@ export class OpenAiHelper {
   }
 
   public static async executeVision(systemRole: string, userText: string, imageUrls: string[], modelOverride?: string) {
-    const client = this.openrouter || this.getOpenAi();
-    // Vision-capable default; Claude 3.5 Sonnet supports images via OpenRouter
-    const defaultModel = this.openrouter ? "anthropic/claude-3.5-sonnet" : "gpt-4o-mini";
-    const model = modelOverride || defaultModel;
+    const model = modelOverride || QUALITY_MODEL;
 
     const content: OpenAI.Chat.ChatCompletionContentPart[] = [{ type: "text", text: userText || "Generate the alt text JSON now." }];
     imageUrls.forEach((url) => content.push({ type: "image_url", image_url: { url } }));
 
-    const payload: OpenAI.Chat.ChatCompletionCreateParams = {
-      model,
-      messages: [
-        { role: "system", content: systemRole },
-        { role: "user", content }
-      ],
-      temperature: 0.2,
-      max_tokens: 2000
-    };
-
     try {
-      const response = await client.chat.completions.create(payload);
-      return response.choices[0]?.message?.content || "";
+      return await this.complete(
+        [
+          { role: "system", content: systemRole },
+          { role: "user", content }
+        ],
+        { model, maxTokens: 4000, temperature: 0.2 }
+      );
     } catch (error: any) {
       console.error("Vision Error Details:", { message: error.message, status: error.status, code: error.code, type: error.type, error: error.error });
       throw error;
