@@ -10,12 +10,23 @@ export interface LookupCall {
   exclude?: boolean | string;
   // The model only knows a group by name; the controller resolves it to a groupId before the call runs.
   groupName?: string;
+  // Attendance only: how many times a person attended in the window ("fewer than 5" → maxCount 4).
+  minCount?: number | string;
+  maxCount?: number | string;
 }
 
-// personIds is null when the lookup could not be run or resolved.
+export interface CountRange {
+  min: number | null;
+  max: number | null;
+}
+
+// personIds is null when the lookup could not be run or resolved. counts is set for an attendance
+// lookup that carries a count range: visits per person, people never seen counting as 0.
 export interface LookupResult {
   exclude: boolean;
   personIds: string[] | null;
+  counts?: Map<string, number> | null;
+  range?: CountRange | null;
 }
 
 export function isExcludeCall(call: LookupCall): boolean {
@@ -29,6 +40,60 @@ export function personIdsOf(rows: unknown[]): string[] {
     if (typeof id === "string" && id !== "") ids.add(id);
   }
   return [...ids];
+}
+
+function countOf(value: unknown): number | null {
+  if (typeof value === "number") return Number.isInteger(value) && value >= 0 ? value : null;
+  if (typeof value === "string" && /^\s*\d+\s*$/.test(value)) return parseInt(value, 10);
+  return null;
+}
+
+// The count range the model put on a call, or null when it gave none (or nothing usable).
+export function countRangeOf(call: LookupCall): CountRange | null {
+  const min = countOf(call?.minCount);
+  const max = countOf(call?.maxCount);
+  if (min === null && max === null) return null;
+  return { min, max };
+}
+
+export function isAttendanceCall(call: LookupCall): boolean {
+  return String(call?.path || "").toLowerCase().startsWith("/attendancerecords");
+}
+
+// Times each person attended. Rows for the same person on the same day are one attendance
+// (someone checked into two services or a group and a service that morning still came once).
+export function visitCountsOf(rows: unknown[]): Map<string, number> {
+  const days = new Map<string, Set<string>>();
+  const counts = new Map<string, number>();
+  rows.forEach((row, i) => {
+    const r = row as { personId?: unknown; visitDate?: unknown };
+    if (typeof r?.personId !== "string" || r.personId === "") return;
+    const day = r.visitDate ? String(r.visitDate).substring(0, 10) : `row${i}`;
+    let seen = days.get(r.personId);
+    if (!seen) days.set(r.personId, (seen = new Set()));
+    if (seen.has(day)) return;
+    seen.add(day);
+    counts.set(r.personId, (counts.get(r.personId) || 0) + 1);
+  });
+  return counts;
+}
+
+// A count question as one id condition. People with no visits never appear in the rows, so:
+//  - a range that needs at least one visit keeps the people whose count is inside it (`in`);
+//  - a range that allows zero visits drops the people above the maximum (`notIn`), which keeps
+//    everyone else, the zero-visit people included, without loading the whole church.
+export function countIdFilter(counts: Map<string, number> | null, range: CountRange): PeopleSearchFilter | null {
+  if (counts === null) return { field: "id", operator: "in", value: "" };
+  const min = range.min ?? 0;
+  const max = range.max;
+  if (max !== null && max < min) return { field: "id", operator: "in", value: "" };
+  if (min >= 1) {
+    const ids = [...counts].filter(([, n]) => n >= min && (max === null || n <= max)).map(([id]) => id);
+    return { field: "id", operator: "in", value: ids.join(",") };
+  }
+  if (max === null) return null;
+  const above = [...counts].filter(([, n]) => n > max).map(([id]) => id);
+  return above.length === 0 ? null : { field: "id", operator: "notIn", value: above.join(",") };
 }
 
 // The people-search Api takes `in` / `notIn` as a comma list and matches it as a set, so one
@@ -46,7 +111,7 @@ export function lookupIdFilter(personIds: string[] | null, exclude: boolean): Pe
 export function mergeLookupFilters<T extends PeopleSearchFilter>(filters: T[], lookups: LookupResult[]): PeopleSearchFilter[] {
   const result: PeopleSearchFilter[] = [...filters];
   for (const lookup of lookups) {
-    const filter = lookupIdFilter(lookup.personIds, lookup.exclude);
+    const filter = lookup.range ? countIdFilter(lookup.counts ?? null, lookup.range) : lookupIdFilter(lookup.personIds, lookup.exclude);
     if (filter) result.push(filter);
   }
   return result;
