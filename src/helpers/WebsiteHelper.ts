@@ -1,4 +1,4 @@
-import { OpenAiHelper } from "./OpenAiHelper.js";
+import { OpenAiHelper, QUALITY_MODEL } from "./OpenAiHelper.js";
 import { InstructionsHelper } from "./InstructionsHelper.js";
 
 export class WebsiteHelper {
@@ -119,7 +119,7 @@ export class WebsiteHelper {
 
         console.log(`Outline generation attempt ${attempt}`);
         // Use Sonnet for outline: smarter than Haiku, cost-effective, stays within 29s timeout
-        const response = await OpenAiHelper.executeWebsiteGeneration(systemPrompt, "", "anthropic/claude-3.5-sonnet");
+        const response = await OpenAiHelper.executeWebsiteGeneration(systemPrompt, "", QUALITY_MODEL);
 
         console.log(`Outline response (first 300 chars):`, response.substring(0, 300));
 
@@ -204,7 +204,7 @@ export class WebsiteHelper {
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
       try {
         const systemPrompt = InstructionsHelper.getGenerateSiteInstructions(input, availableElementTypes);
-        const response = await OpenAiHelper.executeWebsiteGeneration(systemPrompt, "", "anthropic/claude-3.5-sonnet");
+        const response = await OpenAiHelper.executeWebsiteGeneration(systemPrompt, "", QUALITY_MODEL);
         siteOutline = this.extractAndParseJson(response);
         this.validateSiteOutlineStructure(siteOutline);
         break;
