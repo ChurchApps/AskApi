@@ -44,6 +44,12 @@ describe("people search with api calls instructions", () => {
     }
   });
 
+  it("teaches attendance counts as a range, not as a negative question", () => {
+    assert.match(prompt, /"maxCount": 4/);
+    assert.match(prompt, /"minCount": 2, "maxCount": 4/);
+    assert.match(prompt, /count question is \*\*not\*\* a negative question/);
+  });
+
   it("teaches the attendance and group lookups", () => {
     assert.match(prompt, /\/attendancerecords\/search\?startDate=/);
     assert.match(prompt, /\/groupmembers\?groupName=/);

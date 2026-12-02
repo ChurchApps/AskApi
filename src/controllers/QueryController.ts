@@ -6,7 +6,7 @@ import { WorkflowHelper } from "../helpers/WorkflowHelper.js";
 import { DataHelper } from "../helpers/DataHelper.js";
 import { selectApiCalls, sessionToken } from "../helpers/ApiCallGuard.js";
 import { normalizePeopleSearchFilters } from "../helpers/PeopleSearchFilters.js";
-import { groupNameOf, isExcludeCall, LookupCall, LookupResult, mergeLookupFilters, personIdsOf, resolveGroupCall } from "../helpers/PeopleSearchLookups.js";
+import { countRangeOf, groupNameOf, isAttendanceCall, isExcludeCall, LookupCall, LookupResult, mergeLookupFilters, personIdsOf, resolveGroupCall, visitCountsOf } from "../helpers/PeopleSearchLookups.js";
 
 @controller("/query")
 export class QueryController extends AskBaseController {
@@ -108,7 +108,11 @@ export class QueryController extends AskBaseController {
         continue;
       }
       const r = await DataHelper.executeSingleApiCall(resolved, jwt, hosts);
-      lookups.push({ exclude, personIds: r.success && Array.isArray(r.data) ? personIdsOf(r.data) : null });
+      const rows = r.success && Array.isArray(r.data) ? r.data : null;
+      // "Fewer than 5 times" is a count, not a yes/no: count visits per person and keep the range.
+      const range = isAttendanceCall(call) ? countRangeOf(call) : null;
+      if (range) lookups.push({ exclude, personIds: rows ? personIdsOf(rows) : null, counts: rows ? visitCountsOf(rows) : null, range });
+      else lookups.push({ exclude, personIds: rows ? personIdsOf(rows) : null });
     }
     return lookups;
   }

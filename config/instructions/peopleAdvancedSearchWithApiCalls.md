@@ -79,10 +79,20 @@ Each additional API call returns rows that carry a `personId`. The people found 
 - `startDate` and `endDate`: calculated from the question; with no time mentioned use the last 3 months
 - Add `&groupId={groupId}` only when the question gives a group **id**; a group **name** is a group lookup (below), not an attendance filter
 - `"exclude": true` when the question is negative ("hasn't attended", "has not been to church", "missed", "absent", "no attendance")
+- `"minCount"` / `"maxCount"` (whole numbers) when the question says **how many times**. The server counts each person's visits in the window and keeps the people inside the range; people with no visits count as 0.
+  - "less than N times" / "fewer than N times" → `"maxCount": N-1`
+  - "at most N times" / "N times or fewer" → `"maxCount": N`
+  - "more than N times" → `"minCount": N+1`
+  - "at least N times" / "N or more times" → `"minCount": N`
+  - "between A and B times" → `"minCount": A, "maxCount": B`
+  - "exactly N times", "once", "twice" → `"minCount"` and `"maxCount"` both N
+- A count question is **not** a negative question: "less than 5 times" keeps `"exclude": false` and uses `"maxCount": 4`. `"exclude": true` is only for "has not attended at all".
 
 **Examples:**
 
 - "attended last 7 days" → `/attendancerecords/search?startDate=<Today minus 7 days>&endDate=<Today>` with `"exclude": false`
+- "attended less than 5 times in the last 13 weeks" → `/attendancerecords/search?startDate=<Today minus 91 days>&endDate=<Today>` with `"exclude": false, "maxCount": 4`
+- "attended between 2 and 4 times in the last 13 weeks" → same path with `"exclude": false, "minCount": 2, "maxCount": 4`
 - "hasn't attended in last 3 months" → `/attendancerecords/search?startDate=<Today minus 3 months>&endDate=<Today>` with `"exclude": true`
 - "who came to church this year" → `/attendancerecords/search?startDate=<January 1 of Today's year>&endDate=<Today>` with `"exclude": false`
 
@@ -353,6 +363,27 @@ A contact that was never filled in is stored as an empty string. Find those peop
       "path": "/attendancerecords/search?startDate=2025-09-19&endDate=2025-12-19",
       "fields": { "startDate": "2025-09-19", "endDate": "2025-12-19" },
       "exclude": true
+    }
+  ]
+}
+```
+
+### Attendance Count Query
+
+**Query:** "attended less than 5 times in the last 13 weeks" (today is 2025-12-19)
+**Response:**
+
+```javascript
+{
+  "filters": [],
+  "additionalApiCalls": [
+    {
+      "apiName": "AttendanceApi",
+      "method": "GET",
+      "path": "/attendancerecords/search?startDate=2025-09-19&endDate=2025-12-19",
+      "fields": { "startDate": "2025-09-19", "endDate": "2025-12-19" },
+      "exclude": false,
+      "maxCount": 4
     }
   ]
 }
@@ -642,7 +673,7 @@ A contact that was never filled in is stored as an empty string. Find those peop
 
 12. **Default Time Range**: If no specific time mentioned, use "last year to today" for donations and "last 3 months to today" for attendance
 
-14. **Attendance and groups are API calls, not filters**: never emit `memberAttendance`, `groupMember`, `attendance`, or `group` as a filter field. A negative question ("hasn't", "not in", "didn't") is the same call with `"exclude": true`.
+14. **Attendance and groups are API calls, not filters**: never emit `memberAttendance`, `groupMember`, `attendance`, or `group` as a filter field. A negative question ("hasn't", "not in", "didn't") is the same call with `"exclude": true`. A question about how many times someone attended is the attendance call with `"minCount"` / `"maxCount"`, not `"exclude"`.
 
 15. **Never answer with an empty response**: if the question is about attendance or a group, the response must contain that API call. If it is about a status, the response must contain that filter.
 
