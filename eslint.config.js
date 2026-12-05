@@ -1,10 +1,6 @@
 import tsParser from "@typescript-eslint/parser";
 import tsPlugin from "@typescript-eslint/eslint-plugin";
 import unusedImports from "eslint-plugin-unused-imports";
-import { createRequire } from 'module';
-
-const require = createRequire(import.meta.url);
-
 export default [
   {
     ignores: ["node_modules/", "dist/", "build/", ".next/", "coverage/", "*.config.js"]
