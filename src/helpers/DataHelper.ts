@@ -1,6 +1,7 @@
-import axios from "axios";
 import { executionToken, selectApiCalls, validateApiCall } from "./ApiCallGuard.js";
 import { Environment } from "./Environment.js";
+
+const MAX_RESPONSE_BYTES = 1000000;
 
 export class DataHelper {
   static jsonToCsv(data: any[]): string {
@@ -146,8 +147,7 @@ export class DataHelper {
     }
 
     try {
-      const requestConfig = this.buildRequestConfig(apiCall, baseUrl, token);
-      const response = await axios(requestConfig);
+      const response = await this.getJson(apiCall, baseUrl, token);
 
       console.log(
         `API Response: ${response.status} - ${Array.isArray(response.data) ? `${response.data.length} items` : typeof response.data}`
@@ -206,19 +206,47 @@ export class DataHelper {
     return resultType === "csv" ? csvArrays : [...flattenedDataArrays];
   }
 
-  private static buildRequestConfig(apiCall: any, baseUrl: string, token: string) {
+  private static async getJson(apiCall: any, baseUrl: string, token: string) {
     const path = String(apiCall.path || "");
     const url = `${baseUrl}${path}`;
-    const requestConfig: any = {
-      method: "get",
-      url: url,
-      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-      timeout: 15000,
-      maxContentLength: 1000000,
-      maxBodyLength: 0
-    };
-
     console.log(`Executing API call: GET ${url}`);
-    return requestConfig;
+
+    const res = await fetch(url, {
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(15000)
+    });
+    const text = await this.readCappedText(res, MAX_RESPONSE_BYTES);
+    let data: any = text;
+    try {
+      data = JSON.parse(text);
+    } catch {
+      // Not JSON: keep the raw text.
+    }
+    // Same shape as the axios error the caller reads (error.response.status / .data).
+    if (!res.ok) throw Object.assign(new Error(`Request failed with status code ${res.status}`), { response: { status: res.status, data } });
+    return { status: res.status, data };
+  }
+
+  private static async readCappedText(res: Response, maxBytes: number) {
+    const tooLarge = () => new Error(`maxContentLength size of ${maxBytes} exceeded`);
+    if (Number(res.headers.get("content-length")) > maxBytes) {
+      await res.body?.cancel();
+      throw tooLarge();
+    }
+    if (!res.body) return "";
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    const reader = res.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        throw tooLarge();
+      }
+      chunks.push(value);
+    }
+    return Buffer.concat(chunks).toString("utf8");
   }
 }

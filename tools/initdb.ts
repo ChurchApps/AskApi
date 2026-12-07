@@ -1,10 +1,13 @@
 import "reflect-metadata";
-import dotenv from "dotenv";
 import { Environment } from "../src/helpers/Environment";
 import { Pool, DBCreator } from "@churchapps/apihelper";
 
 const init = async () => {
-  dotenv.config();
+  try {
+    process.loadEnvFile();
+  } catch {
+    // No .env file: rely on the real environment, as dotenv did.
+  }
   await Environment.init(process.env.APP_ENV?.toString() || "");
   console.log("Connecting");
   Pool.initPool();
