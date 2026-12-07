@@ -1,4 +1,3 @@
-import * as dotenv from "dotenv";
 import "reflect-metadata";
 import { Container } from "inversify";
 import { InversifyExpressServer } from "inversify-express-utils";
@@ -14,8 +13,17 @@ import { dirname } from "path";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
+// Load .env when present (local dev). Existing environment variables win, as with dotenv.
+const loadEnvFile = () => {
+  try {
+    process.loadEnvFile();
+  } catch {
+    // No .env file: rely on the real environment, as dotenv did.
+  }
+};
+
 export const init = async () => {
-  dotenv.config({ quiet: true });
+  loadEnvFile();
   const container = new Container();
   await container.loadAsync(bindings);
   const app = new InversifyExpressServer(container, null, null, null, CustomAuthProvider, false);
