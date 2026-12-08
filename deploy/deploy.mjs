@@ -231,6 +231,15 @@ function deleteChangeSet(stage, name) {
 // and returns the list of gate violations.
 function reviewChanges(changes) {
   const problems = [];
+  // CloudFormation flags everything that reads a modified resource's attributes as a possible ("Dynamic") change.
+  // A Lambda function updated in place keeps its ARN, so changes caused only by <Function>.Arn are no-ops.
+  const inPlaceFunctions = new Set(
+    changes.map((x) => x.ResourceChange).filter((c) => c.ResourceType === "AWS::Lambda::Function" && c.Action === "Modify" && c.Replacement === "False").map((c) => c.LogicalResourceId)
+  );
+  const onlyStableArnKnockOn = (c) =>
+    c.Action === "Modify" &&
+    c.Details?.length > 0 &&
+    c.Details.every((d) => d.Evaluation === "Dynamic" && d.ChangeSource === "ResourceAttribute" && /^(\w+)\.Arn$/.test(d.CausingEntity || "") && inPlaceFunctions.has(d.CausingEntity.split(".")[0]));
   console.log("\n=== Change set ===");
   for (const { ResourceChange: c } of changes) {
     const details = (c.Details || []).map((d) => {
@@ -239,6 +248,10 @@ function reviewChanges(changes) {
     });
     console.log(`${c.Action.padEnd(7)} ${c.ResourceType.padEnd(28)} ${c.LogicalResourceId}${c.Replacement ? `  Replacement=${c.Replacement}` : ""}`);
     for (const d of details) console.log(`          ${d}`);
+    if (onlyStableArnKnockOn(c)) {
+      console.log("          (no-op: only re-reads the ARN of a function updated in place)");
+      continue;
+    }
     const allowed = ALLOWED[c.ResourceType] || [];
     if (!allowed.includes(c.Action)) problems.push(`${c.Action} ${c.ResourceType} ${c.LogicalResourceId} is not an expected change`);
     else if (c.Replacement && c.Replacement !== "False" && !MAY_REPLACE.has(c.ResourceType)) problems.push(`${c.LogicalResourceId} would be replaced (Replacement=${c.Replacement})`);
