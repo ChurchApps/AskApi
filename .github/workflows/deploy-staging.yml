@@ -1,7 +1,9 @@
 name: Deploy Staging
 
 on:
-  # push trigger paused for the first CloudFormation rollout (Demo is verified first); restored right after.
+  push:
+    branches:
+      - main
   workflow_dispatch:
     inputs:
       plan:
