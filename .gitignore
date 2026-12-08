@@ -110,8 +110,8 @@ dist
 # Docusaurus cache and generated files
 .docusaurus
 
-# Serverless directories
-.serverless/
+# Deploy build output (deploy/deploy.mjs)
+.deploy/
 
 # FuseBox cache
 .fusebox/

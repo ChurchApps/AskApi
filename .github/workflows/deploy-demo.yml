@@ -4,13 +4,23 @@ on:
   push:
     branches:
       - main
-  workflow_dispatch: # Allows manual triggering
-
-env:
-  SERVERLESS_ACCESS_KEY: ${{ secrets.STAGING_AWS_ACCESS_KEY_ID }}
+  workflow_dispatch:
+    inputs:
+      plan:
+        description: "Plan only: create, print and delete the change set without deploying"
+        type: boolean
+        default: false
+      rollback_release:
+        description: "Roll back: redeploy this recorded release id (listed by earlier deploy logs) instead of building"
+        type: string
+        default: ""
 
 permissions:
   contents: read
+
+concurrency:
+  group: deploy-demo
+  cancel-in-progress: false
 
 jobs:
   deploy:
@@ -38,15 +48,26 @@ jobs:
           aws-secret-access-key: ${{ secrets.STAGING_AWS_SECRET_ACCESS_KEY }}
           aws-region: us-east-2
 
-      - name: Setup Serverless
-        run: export SERVERLESS_ACCESS_KEY="$SERVERLESS_ACCESS_KEY"
-
-      - name: Deploy API
+      - name: Build
         run: |
           yarn install --immutable
-          yarn deploy-demo
+          yarn build
+          yarn build-layer
 
-      - name: Serverless package contents
+      # plan: create the CloudFormation change set, print it, check it, delete it. Nothing is uploaded or executed.
+      # deploy: same change set and checks, then upload the zips, execute it and wait (see deploy/deploy.mjs).
+      # rollback_release: redeploy an earlier recorded release's template and zips through the same checks.
+      - name: ${{ inputs.rollback_release && 'Roll back' || (inputs.plan && 'Plan (change set only)' || 'Deploy API') }}
+        env:
+          PLAN: ${{ inputs.plan }}
+          ROLLBACK_RELEASE: ${{ inputs.rollback_release }}
         run: |
-          yarn serverless package --stage Demo
-          ls -R .serverless
+          if [ "$PLAN" != "true" ] && [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Real deploys only run from main; use plan=true to preview from $GITHUB_REF"
+            exit 1
+          fi
+          if [ -n "$ROLLBACK_RELEASE" ]; then
+            node deploy/deploy.mjs rollback --stage Demo --release "$ROLLBACK_RELEASE" $([ "$PLAN" = "true" ] && echo --plan)
+          else
+            node deploy/deploy.mjs $([ "$PLAN" = "true" ] && echo plan || echo deploy) --stage Demo
+          fi

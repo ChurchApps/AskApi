@@ -8,11 +8,11 @@
     "preinstall": "node -e \"if(!(process.env.npm_config_user_agent||'').startsWith('yarn')){console.error('\\n[AskApi] This project uses Yarn (Berry). Run \\'yarn install\\' instead of npm/pnpm.\\n');process.exit(1)}\"",
     "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\"",
     "copy-assets": "node --import ./register.js tools/copyAssets.ts",
-    "exec-deploy-demo": "serverless deploy --stage Demo",
+    "exec-deploy-demo": "node deploy/deploy.mjs deploy --stage Demo",
     "deploy-demo": "npm-run-all build build-layer exec-deploy-demo",
-    "exec-deploy-staging": "serverless deploy --stage Staging",
+    "exec-deploy-staging": "node deploy/deploy.mjs deploy --stage Staging",
     "deploy-staging": "npm-run-all build build-layer exec-deploy-staging",
-    "exec-deploy-prod": "serverless deploy --stage Prod",
+    "exec-deploy-prod": "node deploy/deploy.mjs deploy --stage Prod",
     "deploy-prod": "npm-run-all build build-layer exec-deploy-prod",
     "initdb": "ts-node tools/initdb",
     "preprocess-swagger": "ts-node tools/preprocessSwagger",
@@ -31,9 +31,7 @@
     "playground": "cd playground && npm start",
     "dev:with-playground": "npm-run-all --parallel playground dev",
     "test": "node --experimental-test-module-mocks --import ./register.js --test src/**/*.test.ts",
-    "serverless-local": "serverless invoke local -f api",
-    "test-local": "node scripts/test-local.js",
-    "offline": "serverless offline --httpPort 3000"
+    "test-local": "node scripts/test-local.js"
   },
   "keywords": [],
   "author": "ChurchApps",
@@ -67,9 +65,6 @@
     "eslint-plugin-unused-imports": "^4.4.1",
     "nodemon": "^3.1.10",
     "npm-run-all": "^4.1.5",
-    "serverless": "^3.38.0",
-    "serverless-offline": "^13.8.0",
-    "serverless-plugin-utils": "^0.2.0",
     "ts-node": "^10.9.2",
     "typescript": "^5.8.3"
   }
