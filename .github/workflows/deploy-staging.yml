@@ -17,6 +17,7 @@ on:
 
 permissions:
   contents: read
+  id-token: write
 
 concurrency:
   group: deploy-staging
@@ -41,18 +42,20 @@ jobs:
           node-version: "24"
           cache: "yarn"
 
-      - name: Configure AWS Credentials
-        uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
-        with:
-          aws-access-key-id: ${{ secrets.STAGING_AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.STAGING_AWS_SECRET_ACCESS_KEY }}
-          aws-region: us-east-2
 
       - name: Build
         run: |
           yarn install --immutable
           yarn build
           yarn build-layer
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          role-to-assume: arn:aws:iam::428019619026:role/github-ask-api-Staging-release
+          role-session-name: release-${{ github.run_id }}
+          allowed-account-ids: '428019619026'
+          aws-region: us-east-2
 
       # plan: create the CloudFormation change set, print it, check it, delete it. Nothing is uploaded or executed.
       # deploy: same change set and checks, then upload the zips, execute it and wait (see deploy/deploy.mjs).
