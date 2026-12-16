@@ -13,3 +13,7 @@ and API Gateway deployment rotation stops the job before it executes.
 - Roll back: every deploy logs `recorded release <id>`. Run the stage's workflow manually with `rollback_release` set to
   that id (add `plan` to preview it first). The last 10 releases per stage are kept.
 - `node deploy/deploy.mjs package --stage Demo` builds the zips and template into `.deploy/` locally without AWS access.
+
+## Data access
+
+AskApi uses the ChurchApps module APIs for all data access. Neither local startup nor Lambda requires a database, database migrations or a connection string. The shared apihelper package can still install a MySQL driver transitively.

@@ -1591,7 +1591,6 @@ __metadata:
     express: "npm:^4.21.2"
     inversify: "npm:^6.2.2"
     inversify-express-utils: "npm:^6.5.0"
-    mysql2: "npm:^3.14.1"
     nodemon: "npm:^3.1.10"
     npm-run-all: "npm:^4.1.5"
     openai: "npm:^5.10.2"
@@ -3607,7 +3606,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"mysql2@npm:^3.14.1, mysql2@npm:^3.14.3":
+"mysql2@npm:^3.14.3":
   version: 3.22.4
   resolution: "mysql2@npm:3.22.4"
   dependencies:

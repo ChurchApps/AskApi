@@ -1,22 +1,13 @@
 import serverlessExpress from "@codegenie/serverless-express";
 import { init } from "./dist/src/app.js";
-import { Pool } from "@churchapps/apihelper";
 import { Environment } from "./dist/src/helpers/Environment.js";
-
-const checkPool = async () => {
-  if (!Environment.connectionString) {
-    await Environment.init(process.env.APP_ENV);
-    Pool.initPool();
-  }
-};
 
 let handler;
 
 const universal = async function universal(event, context) {
   try {
-    await checkPool();
-
     if (!handler) {
+      await Environment.init(process.env.APP_ENV);
       const app = await init();
       handler = serverlessExpress({
         app,
