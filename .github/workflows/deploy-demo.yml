@@ -54,8 +54,9 @@ jobs:
         with:
           role-to-assume: arn:aws:iam::428019619026:role/github-ask-api-Demo-release
           role-session-name: release-${{ github.run_id }}
-          allowed-account-ids: '428019619026'
           aws-region: us-east-2
+      - name: Verify AWS account
+        run: test "$(aws sts get-caller-identity --query Account --output text)" = 428019619026
 
       # plan: create the CloudFormation change set, print it, check it, delete it. Nothing is uploaded or executed.
       # deploy: same change set and checks, then upload the zips, execute it and wait (see deploy/deploy.mjs).
