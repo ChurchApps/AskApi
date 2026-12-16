@@ -252,7 +252,8 @@ function reviewChanges(changes) {
       console.log("          (no-op: only re-reads the ARN of a function updated in place)");
       continue;
     }
-    const allowed = ALLOWED[c.ResourceType] || [];
+    const allowed = c.ResourceType === "AWS::IAM::Role" && c.LogicalResourceId === "ApiRuntimeRole"
+      ? ["Add", "Modify"] : ALLOWED[c.ResourceType] || [];
     if (!allowed.includes(c.Action)) problems.push(`${c.Action} ${c.ResourceType} ${c.LogicalResourceId} is not an expected change`);
     else if (c.Replacement && c.Replacement !== "False" && !MAY_REPLACE.has(c.ResourceType)) problems.push(`${c.LogicalResourceId} would be replaced (Replacement=${c.Replacement})`);
   }
@@ -318,6 +319,9 @@ function prune(stage, bucket) {
 
 function planOrDeploy(stage, { template, params }, { execute, record }) {
   const stack = stackName(stage);
+  if (params.Stage !== stage || params.AppEnv !== STAGES[stage] ||
+      template.Resources.ApiLambdaFunction.Properties.Role["Fn::GetAtt"]?.[0] !== "ApiRuntimeRole" ||
+      !template.Resources.ApiRuntimeRole) fail("Refusing a release without the stage-specific Ask role");
   const bucket = deploymentBucket(stage);
   log(`stack ${stack}, deployment bucket ${bucket}`);
   if (execute && record) {

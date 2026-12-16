@@ -71,3 +71,6 @@ jobs:
           else
             node deploy/deploy.mjs $([ "$PLAN" = "true" ] && echo plan || echo deploy) --stage Demo
           fi
+      - name: Verify runtime identity and authorization
+        if: ${{ !inputs.plan }}
+        run: bash deploy/verify.sh Demo
