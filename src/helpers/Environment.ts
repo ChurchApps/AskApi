@@ -13,6 +13,21 @@ export class Environment extends EnvironmentBase {
   static openRouterApiKey: string;
   static aiGatewayApiKey: string;
 
+  // Ask delegates all data access to the module APIs. The default apihelper
+  // initializer would also request a database password on every cold start.
+  static override async populateBase(data: Record<string, unknown>, _appName: string, env: string) {
+    Object.assign(EnvironmentBase, {
+      appName: data.appName,
+      appEnv: data.appEnv,
+      contentRoot: data.contentRoot,
+      fileStore: data.fileStore,
+      s3Bucket: data.s3Bucket,
+      mailSystem: data.mailSystem,
+      encryptionKey: process.env.ENCRYPTION_KEY || await AwsHelper.readParameter(`/${env}/encryptionKey`),
+      jwtSecret: process.env.JWT_SECRET || await AwsHelper.readParameter(`/${env}/jwtSecret`)
+    });
+  }
+
   static async init(environment: string) {
     if (!environment) throw new Error("APP_ENV is required");
     const data = await this.initBase(environment, { appName: "askApi" });
