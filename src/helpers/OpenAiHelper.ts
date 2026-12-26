@@ -79,7 +79,6 @@ export class OpenAiHelper {
       ],
       { maxTokens: 4000, temperature: 0 }
     );
-    console.log("RESPONSE IS:", content);
 
     try {
       const jsonStart = content.indexOf("[");
@@ -99,7 +98,6 @@ export class OpenAiHelper {
       ],
       { maxTokens: 4000, temperature: 0 }
     );
-    console.log("RESPONSE IS:", content);
     return content;
   }
 
@@ -112,7 +110,7 @@ export class OpenAiHelper {
 
     const recentHistory = conversationHistory.slice(-20);
     for (const msg of recentHistory) {
-      messages.push({ role: msg.role, content: msg.content });
+      messages.push({ role: msg.role === "assistant" ? "assistant" : "user", content: msg.content });
     }
 
     messages.push({ role: "user", content: userQuestion });

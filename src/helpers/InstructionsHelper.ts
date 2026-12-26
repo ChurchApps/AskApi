@@ -22,7 +22,6 @@ export class InstructionsHelper {
     let contents = this.readFile("/config/instructions/answerQuestion.md");
     contents = contents.replace("{query}", userQuery);
     contents = contents.replace("{data}", JSON.stringify(data));
-    console.log("FINAL FULL QUESTION", contents);
     return contents;
   }
 
@@ -331,7 +330,6 @@ export class InstructionsHelper {
 
   /** Filters JWT tokens to include only services used in the routes. */
   static filterRelevantJwts(jwts: any, routes: any): any {
-    console.log("JWTS are", jwts);
     console.log("filterRelevantJwts - Input routes type:", typeof routes);
     console.log("filterRelevantJwts - Input routes:", JSON.stringify(routes).substring(0, 200));
 

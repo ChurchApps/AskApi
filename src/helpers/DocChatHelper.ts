@@ -20,6 +20,8 @@ export class DocChatHelper {
   private static getTopicDocs(topicNames: string[]): string {
     const docs: string[] = [];
     for (const name of topicNames) {
+      // Names come from the model, which reads the user's question; only plain topic names may reach the file path.
+      if (!/^[a-z0-9_-]+$/i.test(name)) continue;
       if (!this.topicCache[name]) {
         try {
           this.topicCache[name] = InstructionsHelper.readFile(`/config/docs/topics/${name}.md`);
