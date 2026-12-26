@@ -61,7 +61,6 @@ export class WorkflowHelper {
       "Provide a simple short answer to the user's question.  No additional conversation.",
       fullQuestion
     );
-    console.log("Result from OpenAiHelper for answerQuestion:", result);
     return result;
   }
 
@@ -74,10 +73,6 @@ export class WorkflowHelper {
       "You are a people search assistant that returns person IDs matching the query criteria.",
       fullQuestion
     );
-
-    console.log("DATA", data);
-    console.log("Full Question for queryPeople:", fullQuestion);
-    console.log("Result from OpenAiHelper for queryPeople:", result);
 
     return result;
   }
